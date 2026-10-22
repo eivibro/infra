@@ -15,6 +15,7 @@
       inputs.self.modules.nixos.masterchiefAi
       inputs.self.modules.nixos.masterchiefSunshine
       inputs.self.modules.nixos.masterchiefPaseo
+      inputs.self.modules.nixos.masterchiefPlanner
     ];
 
     home-manager.users.eivbro = {
