@@ -39,6 +39,10 @@ keys:
   # Lets l390-work decrypt its own secrets.yaml.
   - &host-l390-work age14h58ggkd58r5cayxkcrk8jft80ctvl2f3uljuzezu9ncumndmg4q2qxcuz
 
+  # Not installed through `nix run .#deploy`: derived from the live host key
+  # on m920q-multi (ssh-keyscan -t ed25519 192.168.70.1).
+  - &host-m920q-parents age1mmf3teyc705t7qj95tpt36mthw64g5lf9qz3eqjctzcr3nwyddws3pw03a
+
 creation_rules:
   # Secrets live next to the module that consumes them, so a directory can be
   # moved without breaking the reference.
@@ -69,3 +73,10 @@ creation_rules:
           - *admin-eivbro
           - *admin-backup
           - *host-l390-work
+
+  - path_regex: modules/machines/m920q-parents/secrets\.yaml$
+    key_groups:
+      - age:
+          - *admin-eivbro
+          - *admin-backup
+          - *host-m920q-parents
