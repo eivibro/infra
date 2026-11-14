@@ -24,7 +24,7 @@
     wayland.windowManager.hyprland.settings = {
       # Plain Norwegian first and Dvorak second, the reverse of the shared
       # order. The shared catch-all monitor line covers the internal panel.
-      input.kb_variant = lib.mkForce ",dvorak";
+      config.input.kb_variant = lib.mkForce ",dvorak";
 
       device = [
         {

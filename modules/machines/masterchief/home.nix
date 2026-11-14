@@ -26,13 +26,21 @@
 
     wayland.windowManager.hyprland.settings = {
       monitor = lib.mkForce [
-        "DP-3,2560x1440@144,0x0,1"
-        "Unknown-1,disable"
+        {
+          output = "DP-3";
+          mode = "2560x1440@144";
+          position = "0x0";
+          scale = "1";
+        }
+        {
+          output = "Unknown-1";
+          disabled = true;
+        }
       ];
 
       # Plain Norwegian first and Dvorak second, the reverse of the shared
       # order.
-      input.kb_variant = lib.mkForce ",dvorak";
+      config.input.kb_variant = lib.mkForce ",dvorak";
 
       device = [
         {
