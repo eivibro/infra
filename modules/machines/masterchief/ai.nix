@@ -15,6 +15,20 @@
     pkgs,
     ...
   }: {
+    # Open WebUI 0.12.3 imports streamablehttp_client, which mcp 2.3.0
+    # removed. The same nixpkgs pin marks posthog broken against mcp >= 2,
+    # and chromadb pulls posthog in for telemetry. Build this package
+    # against mcp 1.29 until NixOS/nixpkgs#578265 lands.
+    nixpkgs.overlays = [
+      (_final: prev: {
+        open-webui = prev.callPackage (prev.path + "/pkgs/by-name/op/open-webui/package.nix") {
+          python3Packages = prev.python3Packages.overrideScope (self: _super: {
+            mcp = self.mcp_1;
+          });
+        };
+      })
+    ];
+
     sops.secrets = {
       "searx/secret_key".sopsFile = ./secrets.yaml;
       "litellm/gemini_api_key".sopsFile = ./secrets.yaml;
