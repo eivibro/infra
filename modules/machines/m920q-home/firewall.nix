@@ -87,9 +87,9 @@
             ct state established,related accept
 
             iifname "br-lan" oifname "wan0" accept comment "LAN to WAN"
-            iifname "wg1" oifname "wan0" accept comment "wg1 phone to internet (full tunnel)"
-            iifname "wg1" oifname "br-lan" accept comment "wg1 phone to LAN"
-            iifname "br-lan" oifname "wg1" accept comment "LAN to wg1 phone"
+            iifname "wg1" oifname "wan0" accept comment "wg1 roadwarriors to internet (full tunnel)"
+            iifname "wg1" oifname "br-lan" accept comment "wg1 roadwarriors to LAN"
+            iifname "br-lan" oifname "wg1" accept comment "LAN to wg1 roadwarriors"
 
             # The LAN reaches IoT so devices stay controllable; IoT cannot open
             # anything toward the LAN, and conntrack above carries the replies.
@@ -138,7 +138,7 @@
             ip saddr 192.168.80.0/24 oifname "wan0" masquerade comment "NAT LAN to WAN"
             ip saddr 192.168.81.0/24 oifname "wan0" masquerade comment "NAT IoT to WAN"
             ip saddr 192.168.82.0/24 oifname "wan0" masquerade comment "NAT Guest to WAN"
-            ip saddr 10.202.0.0/24 oifname "wan0" masquerade comment "NAT wg1 phone to WAN"
+            ip saddr 10.202.0.0/24 oifname "wan0" masquerade comment "NAT wg1 roadwarriors to WAN"
           }
         '';
       };
