@@ -30,7 +30,18 @@
     programs.kitty = {
       enable = true;
       font.size = lib.mkForce 10;
+      # Kitty treats a Hyprland tile as maximized and restores that on the
+      # next launch, so the new terminal covers the other windows.
+      settings.remember_window_size = false;
     };
+
+    # tofi-drun keeps ~/.cache/tofi-drun and only rebuilds it when an
+    # applications directory is newer than the cache. Everything under
+    # /nix/store is dated 1970, so a package installed later stays invisible
+    # until this file is removed.
+    home.activation.clearTofiDrunCache = lib.hm.dag.entryAfter ["writeBoundary"] ''
+      run rm -f "''${XDG_CACHE_HOME:-$HOME/.cache}/tofi-drun"
+    '';
 
     programs.tofi = {
       enable = true;
