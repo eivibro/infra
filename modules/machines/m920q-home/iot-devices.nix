@@ -58,6 +58,12 @@
           mac = "c8:2e:18:0a:12:b0";
           address = "192.168.81.107";
         };
+        # Shelly Gen4 dimmer. Same local path as the Gen2 devices: outbound
+        # websocket to Home Assistant, no internet.
+        "shellydimmerg4-e8f60a7c8b5c" = {
+          mac = "e8:f6:0a:7c:8b:5c";
+          address = "192.168.81.108";
+        };
 
         # Shelly Gen1 — CoIoT push to Home Assistant over UDP 5683.
         "shellydimmer2-bathroom" = {
