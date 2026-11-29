@@ -14,7 +14,8 @@
   # service switches back to the recorded system. It does not reboot.
   # `set-rollback` is the command whose timer reboots.
   #
-  # secrets.yaml holds this machine's users/eivbro, users/root,
+  # secrets.yaml holds this machine's users/eivbro, users/robro, users/mamma,
+  # users/root,
   # grafana/secretKey, backup/luksPassword, wireguard/tunnel/haakonsvei and
   # wireguard/external-haakonsvei/interface. The last five were copied from
   # the previous secrets file on 2026-11-14 and match the installed
@@ -59,6 +60,14 @@
         sopsFile = ./secrets.yaml;
         neededForUsers = true;
       };
+      "users/robro" = {
+        sopsFile = ./secrets.yaml;
+        neededForUsers = true;
+      };
+      "users/mamma" = {
+        sopsFile = ./secrets.yaml;
+        neededForUsers = true;
+      };
       "users/root" = {
         sopsFile = ./secrets.yaml;
         neededForUsers = true;
@@ -74,6 +83,16 @@
         "networkmanager"
         "adbusers"
       ];
+    };
+
+    users.users.robro = {
+      isNormalUser = true;
+      hashedPasswordFile = config.sops.secrets."users/robro".path;
+    };
+
+    users.users.mamma = {
+      isNormalUser = true;
+      hashedPasswordFile = config.sops.secrets."users/mamma".path;
     };
 
     users.users.root = {
