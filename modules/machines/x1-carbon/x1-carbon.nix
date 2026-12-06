@@ -10,6 +10,7 @@
       inputs.self.modules.nixos.laptopDisko
       inputs.self.modules.nixos.x1CarbonDisko
       inputs.self.modules.nixos.x1CarbonPower
+      inputs.self.modules.nixos.x1CarbonBackup
       inputs.self.modules.nixos.common
       inputs.self.modules.nixos.hyprland
       inputs.self.modules.nixos.sops
@@ -112,6 +113,7 @@
         Hostname 192.168.70.1
         User btrbk
         IdentityFile /run/secrets/ssh/backup-x1-carbon
+        IdentitiesOnly yes
         StrictHostKeyChecking yes
         BatchMode yes
     '';

@@ -1,8 +1,8 @@
 {
-  # Remote unlock for the backup volume, as the previous unit writes it.
-  # It opens only crypted-media and mounts that one mapper at three paths.
-  # The Samsung documents disk is a separate LUKS volume and this unit does
-  # not open it.
+  # The X1 backup key may unlock the Corsair volume, receive Pictures
+  # snapshots into @laptop-pictures, and lock it again. It cannot delete
+  # snapshots. The Samsung documents disk is a separate LUKS volume and
+  # this unit does not open it.
   #
   # backup/luksPassword is the passphrase the previous unit used.
   flake.modules.nixos.m920qParentsBackup = {
@@ -10,24 +10,42 @@
     pkgs,
     ...
   }: let
+    # unlock and lock stay outside btrbk's filter. Every other command from
+    # this key has to be a receive or a read of /mnt/laptop/pictures.
     btrbkCmd = pkgs.writeShellScript "btrbk-cmd" ''
-      case "$SSH_ORIGINAL_COMMAND" in
+      case "''${SSH_ORIGINAL_COMMAND:-}" in
         unlock)
-          /run/wrappers/bin/sudo ${pkgs.systemd}/bin/systemctl start backup-media-unlock
+          exec /run/wrappers/bin/sudo ${pkgs.systemd}/bin/systemctl start backup-media-unlock
           ;;
         lock)
-          /run/wrappers/bin/sudo ${pkgs.systemd}/bin/systemctl stop backup-media-unlock
+          exec /run/wrappers/bin/sudo ${pkgs.systemd}/bin/systemctl stop backup-media-unlock
           ;;
         *)
-          echo "Unknown command: $SSH_ORIGINAL_COMMAND"
-          exit 1
+          exec ${pkgs.btrbk}/share/btrbk/scripts/ssh_filter_btrbk.sh \
+            --sudo --target --info \
+            --restrict-path /mnt/laptop/pictures
           ;;
       esac
     '';
+    # sudo matches the path it resolved, so allow both the store path and
+    # the path `sudo -n btrfs` finds on the system profile.
+    btrfsRules = cmd: [
+      {
+        command = cmd;
+        options = ["NOPASSWD"];
+      }
+      {
+        command = "/run/current-system/sw/bin/${baseNameOf cmd}";
+        options = ["NOPASSWD"];
+      }
+    ];
   in {
     sops.secrets."backup/luksPassword" = {
       sopsFile = ./secrets.yaml;
     };
+
+    # `sudo -n btrfs` looks the command up on the system profile.
+    environment.systemPackages = [pkgs.btrfs-progs];
 
     systemd.services.backup-media-unlock = {
       description = "Unlock and mount backup media drive";
@@ -35,19 +53,61 @@
         Type = "oneshot";
         RemainAfterExit = true;
         ExecStart = pkgs.writeShellScript "backup-media-unlock" ''
-          ${pkgs.cryptsetup}/bin/cryptsetup open \
-            /dev/disk/by-uuid/26bd9737-ebc5-41ac-a0ba-a51b8781ce5b \
-            crypted-media \
-            --key-file ${config.sops.secrets."backup/luksPassword".path}
-          ${pkgs.util-linux}/bin/mount /dev/mapper/crypted-media /mnt/backup-media/
-          ${pkgs.util-linux}/bin/mount /dev/mapper/crypted-media /mnt/backup-documents/
-          ${pkgs.util-linux}/bin/mount /dev/mapper/crypted-media /mnt/laptop/pictures/
+          set -euo pipefail
+          mapper=/dev/mapper/crypted-media
+          pictures=/mnt/backup-media/@laptop-pictures
+          cleanup() {
+            mountpoint -q /mnt/laptop/pictures && ${pkgs.util-linux}/bin/umount /mnt/laptop/pictures || true
+            mountpoint -q /mnt/backup-documents && ${pkgs.util-linux}/bin/umount /mnt/backup-documents || true
+            mountpoint -q /mnt/backup-media && ${pkgs.util-linux}/bin/umount /mnt/backup-media || true
+            ${pkgs.cryptsetup}/bin/cryptsetup status crypted-media >/dev/null 2>&1 \
+              && ${pkgs.cryptsetup}/bin/cryptsetup close crypted-media || true
+          }
+          trap cleanup ERR
+          if ! ${pkgs.cryptsetup}/bin/cryptsetup status crypted-media >/dev/null 2>&1; then
+            ${pkgs.cryptsetup}/bin/cryptsetup open \
+              /dev/disk/by-uuid/26bd9737-ebc5-41ac-a0ba-a51b8781ce5b \
+              crypted-media \
+              --key-file ${config.sops.secrets."backup/luksPassword".path}
+          fi
+          ${pkgs.coreutils}/bin/mkdir -p /mnt/backup-media /mnt/backup-documents /mnt/laptop/pictures
+          if ! ${pkgs.util-linux}/bin/mountpoint -q /mnt/backup-media; then
+            ${pkgs.util-linux}/bin/mount -o compress=zstd:3,noatime "$mapper" /mnt/backup-media
+          fi
+          if ! ${pkgs.btrfs-progs}/bin/btrfs subvolume show "$pictures" >/dev/null 2>&1; then
+            ${pkgs.btrfs-progs}/bin/btrfs subvolume create "$pictures"
+          fi
+          # The other two paths stay mounts of the filesystem root, as the
+          # previous unit did. Pictures has to be the subvolume itself, or
+          # btrfs receive writes into the root of the Corsair filesystem.
+          if ${pkgs.util-linux}/bin/mountpoint -q /mnt/laptop/pictures \
+            && ! ${pkgs.util-linux}/bin/findmnt -n -o OPTIONS /mnt/laptop/pictures | ${pkgs.gnugrep}/bin/grep -q 'subvol=/\{0,1\}@laptop-pictures'; then
+            ${pkgs.util-linux}/bin/umount /mnt/laptop/pictures
+          fi
+          if ! ${pkgs.util-linux}/bin/mountpoint -q /mnt/laptop/pictures; then
+            ${pkgs.util-linux}/bin/mount -o subvol=@laptop-pictures,compress=zstd:3,noatime \
+              "$mapper" /mnt/laptop/pictures
+          fi
+          if ! ${pkgs.util-linux}/bin/mountpoint -q /mnt/backup-documents; then
+            ${pkgs.util-linux}/bin/mount -o compress=zstd:3,noatime "$mapper" /mnt/backup-documents
+          fi
+          trap - ERR
         '';
         ExecStop = pkgs.writeShellScript "backup-media-lock" ''
-          ${pkgs.util-linux}/bin/umount /mnt/backup-media
-          ${pkgs.util-linux}/bin/umount /mnt/backup-documents
-          ${pkgs.util-linux}/bin/umount /mnt/laptop/pictures
-          ${pkgs.cryptsetup}/bin/cryptsetup close crypted-media
+          set -uo pipefail
+          fail=0
+          for mount in /mnt/laptop/pictures /mnt/backup-documents /mnt/backup-media; do
+            if ${pkgs.util-linux}/bin/mountpoint -q "$mount"; then
+              ${pkgs.util-linux}/bin/umount "$mount" || fail=1
+            fi
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo "umount failed; leaving crypted-media open" >&2
+            exit 1
+          fi
+          if ${pkgs.cryptsetup}/bin/cryptsetup status crypted-media >/dev/null 2>&1; then
+            ${pkgs.cryptsetup}/bin/cryptsetup close crypted-media
+          fi
         '';
       };
     };
@@ -65,16 +125,20 @@
     security.sudo.extraRules = [
       {
         users = ["btrbk"];
-        commands = [
-          {
-            command = "${pkgs.systemd}/bin/systemctl start backup-media-unlock";
-            options = ["NOPASSWD"];
-          }
-          {
-            command = "${pkgs.systemd}/bin/systemctl stop backup-media-unlock";
-            options = ["NOPASSWD"];
-          }
-        ];
+        commands =
+          [
+            {
+              command = "${pkgs.systemd}/bin/systemctl start backup-media-unlock";
+              options = ["NOPASSWD"];
+            }
+            {
+              command = "${pkgs.systemd}/bin/systemctl stop backup-media-unlock";
+              options = ["NOPASSWD"];
+            }
+          ]
+          ++ btrfsRules "${pkgs.btrfs-progs}/bin/btrfs"
+          ++ btrfsRules "${pkgs.coreutils}/bin/mkdir"
+          ++ btrfsRules "${pkgs.coreutils}/bin/readlink";
       }
     ];
   };
