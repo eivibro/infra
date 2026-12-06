@@ -238,6 +238,7 @@
             (plainBind "XF86AudioPause" (exec "playerctl play-pause") locked)
             (plainBind "XF86AudioPlay" (exec "playerctl play-pause") locked)
             (plainBind "XF86AudioPrev" (exec "playerctl previous") locked)
+            (plainBind "Print" (exec "grimblast copy area") null)
           ];
 
         window_rule = [
