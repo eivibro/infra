@@ -1,5 +1,5 @@
 {
-  flake.modules.homeManager.hyprland = {pkgs, ...}: {
+  flake.modules.homeManager.hyprland = {...}: {
     stylix.targets.waybar = {
       enable = true;
       addCss = false;
@@ -8,11 +8,9 @@
     programs.waybar = {
       enable = true;
       systemd.enable = true;
-      # 0.15 clicks send `dispatch workspace N`. This host's Lua config
-      # rejects that, so a workspace number highlights and stays put.
-      package = pkgs.waybar.overrideAttrs (old: {
-        patches = (old.patches or []) ++ [./waybar-hyprland-lua-dispatch.patch];
-      });
+      # Waybar 0.16 reads `configProvider: lua` from Hyprland's systeminfo and
+      # rewrites a workspace click to hl.dsp.focus. The 0.15 patch that did
+      # this by hand does not apply to this release.
 
       settings.mainBar = {
         layer = "top";
