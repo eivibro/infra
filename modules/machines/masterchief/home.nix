@@ -16,6 +16,7 @@
       grok-build
       jellyfin-desktop
       mcp-nixos
+      monero-cli
       moonlight-qt
       nmap
       p7zip
