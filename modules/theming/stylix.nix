@@ -12,6 +12,10 @@
 
     stylix = {
       enable = true;
+      # Temporary: stylix master still reports 26.11 while nixpkgs-unstable
+      # and home-manager master are already 27.05. Turn this back on once
+      # stylix master (or a merged nix-community/stylix#2570) advertises 27.05.
+      enableReleaseChecks = false;
       autoEnable = false;
       image = ./wallpaper.jpg;
       imageScalingMode = "fill";
