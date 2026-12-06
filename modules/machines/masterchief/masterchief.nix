@@ -17,6 +17,7 @@
       inputs.self.modules.nixos.masterchiefPaseo
       inputs.self.modules.nixos.masterchiefPlanner
       inputs.self.modules.nixos.masterchiefMatteverkstedet
+      inputs.self.modules.nixos.masterchiefNaturfag
     ];
 
     home-manager.users.eivbro = {
