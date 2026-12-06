@@ -58,82 +58,82 @@
       };
 
       script = ''
-            set -u
+        set -u
 
-            # "address" is the last value we managed to announce. The update
-            # runs on every tick because the public address can change while
-            # wan0's address stays the same.
-            notified="$STATE_DIRECTORY/address"
-            previous=$(cat "$notified" 2>/dev/null || true)
+        # "address" is the last value we managed to announce. The update
+        # runs on every tick because the public address can change while
+        # wan0's address stays the same.
+        notified="$STATE_DIRECTORY/address"
+        previous=$(cat "$notified" 2>/dev/null || true)
 
-            umask 077
-            cfg="$STATE_DIRECTORY/curl.cfg"
-            pass=$(cat ${ddnsPassword})
-            pass="''${pass%%$'\n'}"
-            {
-              printf '%s\n' \
-                'silent' \
-                'show-error' \
-                'max-time = 15' \
-                'get' \
-                'url = "https://dynamicdns.park-your-domain.com/update"' \
-                'data-urlencode = "host=wireguard"' \
-                'data-urlencode = "domain=brox.tech"'
-              printf 'data-urlencode = "password=%s"\n' "$pass"
-            } > "$cfg"
-            unset pass
-            if ! response=$(curl --config "$cfg"); then
-              rm -f "$cfg"
-              echo "Namecheap Dynamic DNS request failed"
-              exit 1
-            fi
-            rm -f "$cfg"
-            case "$response" in
-              *'<ErrCount>0</ErrCount>'*) ;;
-              *)
-                echo "Namecheap rejected the Dynamic DNS update:"
-                printf '%s\n' "$response"
-                exit 1
-                ;;
-            esac
+        umask 077
+        cfg="$STATE_DIRECTORY/curl.cfg"
+        pass=$(cat ${ddnsPassword})
+        pass="''${pass%%$'\n'}"
+        {
+          printf '%s\n' \
+            'silent' \
+            'show-error' \
+            'max-time = 15' \
+            'get' \
+            'url = "https://dynamicdns.park-your-domain.com/update"' \
+            'data-urlencode = "host=wireguard"' \
+            'data-urlencode = "domain=brox.tech"'
+          printf 'data-urlencode = "password=%s"\n' "$pass"
+        } > "$cfg"
+        unset pass
+        if ! response=$(curl --config "$cfg"); then
+          rm -f "$cfg"
+          echo "Namecheap Dynamic DNS request failed"
+          exit 1
+        fi
+        rm -f "$cfg"
+        case "$response" in
+          *'<ErrCount>0</ErrCount>'*) ;;
+          *)
+            echo "Namecheap rejected the Dynamic DNS update:"
+            printf '%s\n' "$response"
+            exit 1
+            ;;
+        esac
 
-            address="''${response#*<IP>}"
-            address="''${address%%</IP>*}"
-            address=$(printf '%s' "$address" | tr -d '[:space:]')
-            case "$address" in
-              *.*.*.*) ;;
-              *)
-                echo "Namecheap accepted the update but returned no address:"
-                printf '%s\n' "$response"
-                exit 1
-                ;;
-            esac
-            echo "wireguard.brox.tech set to $address"
+        address="''${response#*<IP>}"
+        address="''${address%%</IP>*}"
+        address=$(printf '%s' "$address" | tr -d '[:space:]')
+        case "$address" in
+          *.*.*.*) ;;
+          *)
+            echo "Namecheap accepted the update but returned no address:"
+            printf '%s\n' "$response"
+            exit 1
+            ;;
+        esac
+        echo "wireguard.brox.tech set to $address"
 
-            if [ "$address" = "$previous" ]; then
-              exit 0
-            fi
+        if [ "$address" = "$previous" ]; then
+          exit 0
+        fi
 
-            # Nothing recorded yet means first run, not a change worth waking
-            # anyone for.
-            if [ -z "$previous" ]; then
-              printf '%s' "$address" > "$notified"
-              exit 0
-            fi
+        # Nothing recorded yet means first run, not a change worth waking
+        # anyone for.
+        if [ -z "$previous" ]; then
+          printf '%s' "$address" > "$notified"
+          exit 0
+        fi
 
-            if curl -fsS --max-time 15 \
-              -H 'Title: Router WAN address changed' \
-              -H 'Priority: high' \
-              -H 'Tags: warning' \
-              -d "$previous -> $address
+        if curl -fsS --max-time 15 \
+          -H 'Title: Router WAN address changed' \
+          -H 'Priority: high' \
+          -H 'Tags: warning' \
+          -d "$previous -> $address
 
-            wireguard.brox.tech was updated.
-            Add the new address to the Namecheap API allowlist, or renewal of the
-            *.brox.tech certificate will be refused." \
-              'http://${config.homeServices.host}:8085/${topic}'
-            then
-              printf '%s' "$address" > "$notified"
-            fi
+        wireguard.brox.tech was updated.
+        Add the new address to the Namecheap API allowlist, or renewal of the
+        *.brox.tech certificate will be refused." \
+          'http://${config.homeServices.host}:8085/${topic}'
+        then
+          printf '%s' "$address" > "$notified"
+        fi
       '';
     };
 
