@@ -24,11 +24,22 @@
       text = ''
         host=''${1:-}
         target=''${2:-}
+        diskKey=''${3:-}
 
         if [ -z "$host" ] || [ -z "$target" ]; then
-          echo "usage: nix run .#deploy -- <host> <user@address>" >&2
+          echo "usage: nix run .#deploy -- <host> <user@address> [disk-key-file]" >&2
           echo "   eg: nix run .#deploy -- m920q-router root@192.168.10.1" >&2
+          echo "" >&2
+          echo "disk-key-file is optional; pass it for hosts whose disko config" >&2
+          echo "reads a LUKS passphrase from /tmp/secret.key (laptopDisko and" >&2
+          echo "friends). It is uploaded to that path on the target via" >&2
+          echo "nixos-anywhere's --disk-encryption-keys." >&2
           exit 2
+        fi
+
+        if [ -n "$diskKey" ] && [ ! -f "$diskKey" ]; then
+          echo "No such disk key file: $diskKey" >&2
+          exit 1
         fi
 
         keydir="''${NIXOS_HOST_KEYS:-$HOME/.local/share/nixos-host-keys}/$host"
@@ -56,10 +67,12 @@
         echo "deploying $host to $target"
         echo "host age identity: $(ssh-to-age -i "$key.pub")"
 
-        exec nix run github:nix-community/nixos-anywhere -- \
-          --flake ".#$host" \
-          --extra-files "$extra" \
-          "$target"
+        args=(--flake ".#$host" --extra-files "$extra")
+        if [ -n "$diskKey" ]; then
+          args+=(--disk-encryption-keys /tmp/secret.key "$diskKey")
+        fi
+
+        exec nix run github:nix-community/nixos-anywhere -- "''${args[@]}" "$target"
       '';
     });
   };
