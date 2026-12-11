@@ -1,6 +1,6 @@
 {
-  # wg1 carries the roadwarrior clients (the phone at 10.202.0.2 and the
-  # work laptop at 10.202.0.3). wg2 is the site-to-site link to the m920q
+  # wg1 carries the roadwarrior clients (the phone at 10.202.0.2, l390-work
+  # at 10.202.0.3, and l13-work at 10.202.0.4). wg2 is the site-to-site link to the m920q
   # at the parents' house and takes over what the pfSense
   # WG_HAAKONSVEI_M920Q tunnel does today.
   #
@@ -43,6 +43,13 @@
             # l390-work. The laptop dials in, so this side has no Endpoint.
             PublicKey = "T9VV9sDAwlcxUws8eNjNsDkkCHjO2+Pw+rjpN65tlBE=";
             AllowedIPs = ["10.202.0.3/32"];
+            PersistentKeepalive = 25;
+          }
+          {
+            # l13-work. Dials in like l390-work; its private key is
+            # wireguard/home in its own secrets.yaml.
+            PublicKey = "vg1DnJdbbjXUCUvxFSlXWR1jdTqp50WYC681szRkO1w=";
+            AllowedIPs = ["10.202.0.4/32"];
             PersistentKeepalive = 25;
           }
         ];
