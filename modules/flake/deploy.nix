@@ -13,6 +13,10 @@
     # very first activation can already decrypt, which matters for secrets
     # marked neededForUsers — a host that cannot read those comes up with no
     # password set on any account.
+    #
+    # The public half is also written to /root/.ssh/authorized_keys, so a fresh
+    # install is reachable over SSH straight after the first boot instead of
+    # being console-only until someone seeds the key by hand.
     apps.deploy.program = lib.getExe (pkgs.writeShellApplication {
       name = "deploy";
 
@@ -63,6 +67,13 @@
         install -d -m 0755 "$extra/etc/ssh"
         install -m 0600 "$key" "$extra/etc/ssh/ssh_host_ed25519_key"
         install -m 0644 "$key.pub" "$extra/etc/ssh/ssh_host_ed25519_key.pub"
+
+        # nixos-anywhere preserves modes; sshd's StrictModes wants 0700 on
+        # /root/.ssh and 0600 on authorized_keys or the key is silently
+        # ignored. A re-run over an existing install is fine: disko wipes the
+        # disk anyway, so nothing pre-existing can be clobbered here.
+        install -d -m 0700 "$extra/root/.ssh"
+        install -m 0600 "$key.pub" "$extra/root/.ssh/authorized_keys"
 
         echo "deploying $host to $target"
         echo "host age identity: $(ssh-to-age -i "$key.pub")"
