@@ -43,6 +43,10 @@ keys:
   # on m920q-multi (ssh-keyscan -t ed25519 192.168.70.1).
   - &host-m920q-parents age1mmf3teyc705t7qj95tpt36mthw64g5lf9qz3eqjctzcr3nwyddws3pw03a
 
+  # Lets l13-work decrypt its own secrets.yaml. Generated through the deploy
+  # app flow before the install, so its key is placed on the target.
+  - &host-l13-work age12y25w7v6mvyfv8tar5mf9e7wj9e6g06cjeqr64rj8azcxxaqj9rqswnss8
+
 creation_rules:
   # Secrets live next to the module that consumes them, so a directory can be
   # moved without breaking the reference.
@@ -80,3 +84,10 @@ creation_rules:
           - *admin-eivbro
           - *admin-backup
           - *host-m920q-parents
+
+  - path_regex: modules/machines/l13-work/secrets\.yaml$
+    key_groups:
+      - age:
+          - *admin-eivbro
+          - *admin-backup
+          - *host-l13-work

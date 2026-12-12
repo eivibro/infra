@@ -2,9 +2,14 @@
   # Same roadwarrior profile as the phone: a full tunnel to m920q-home's
   # wg1. The phone is 10.202.0.2; this laptop is 10.202.0.3. DNS is the
   # router address on the tunnel, which is where dnsmasq answers
-  # *.brox.tech. A negative dns-priority makes that resolver the only one
+  # *.brox.tech. A negative dns-priority makes that resolver preferred
   # while the tunnel is up, so queries do not leave through the network
-  # the laptop is sitting on.
+  # the laptop is sitting on. The LAN dnsmasq at 192.168.80.1 is a second
+  # entry purely as a fallback: if the tunnel dies, the endpoint name
+  # (wireguard.brox.tech) can still be re-resolved and the connection can
+  # re-establish itself instead of deadlocking on a resolver that only
+  # lives behind the tunnel. Both entries are the router's own dnsmasq,
+  # so answers are identical.
   #
   # The profile template in the Nix store contains only
   # $WG_HOME_PRIVATE_KEY. Activation writes the real key into the
@@ -53,7 +58,7 @@
       ipv4 = {
         method = "manual";
         address1 = "10.202.0.3/32";
-        dns = "10.202.0.1;";
+        dns = "10.202.0.1;192.168.80.1;";
         dns-priority = -50;
       };
       ipv6.method = "disabled";
