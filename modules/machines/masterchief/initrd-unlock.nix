@@ -26,11 +26,7 @@
           enable = true;
           port = 2222;
           hostKeys = ["/etc/secrets/initrd/ssh_host_ed25519_key"];
-          # Same key as root's normal login. The previous entry was the
-          # initrd host key itself, which this machine holds and a laptop does not.
-          authorizedKeys = [
-            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIODszKxVNbFzpfLPTrnx9hP/LBuBgv5lHEAPU9Mq5pXQ eivbro@nixos"
-          ];
+          # authorizedKeys defaults to root's keys in masterchief.nix.
         };
       };
     };
