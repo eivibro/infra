@@ -1,7 +1,6 @@
 {inputs, ...}: {
   # ThinkPad L13 Gen 1, work laptop. Modelled on l390-work: same roles,
-  # same tunnel shape. The user passwords and the wireguard key are sops
-  # placeholders and must be replaced before this host is relied on.
+  # same tunnel shape.
   configurations.nixos.l13-work.module = {
     pkgs,
     config,
@@ -36,9 +35,7 @@
     users.users.eivbro.extraGroups = ["networkmanager"];
 
     # Needed for first-boot login; decrypt in the early pass into
-    # /run/secrets-for-users/. The placeholders in secrets.yaml must be
-    # replaced with real shadow hashes (or `passwd` on the console and a
-    # re-encrypt) before the accounts are trusted.
+    # /run/secrets-for-users/.
     sops.secrets = {
       "users/eivbro" = {
         sopsFile = ./secrets.yaml;
