@@ -14,6 +14,7 @@
       inputs.self.modules.nixos.common
       inputs.self.modules.nixos.hyprland
       inputs.self.modules.nixos.sops
+      inputs.self.modules.nixos.x1CarbonWireguard
       inputs.self.modules.nixos.printing
     ];
 
