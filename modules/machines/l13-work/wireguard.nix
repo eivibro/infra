@@ -1,9 +1,12 @@
 {
   # Adapted from l390WorkWireguard: the same roadwarrior profile shape —
   # a full tunnel to m920q-home's wg1, router DNS over the tunnel, with a
-  # negative dns-priority so that resolver is the only one while the
-  # tunnel is up. The phone is 10.202.0.2, l390-work is 10.202.0.3, this
-  # laptop is 10.202.0.4.
+  # negative dns-priority so that resolver is preferred while the tunnel is
+  # up. The LAN dnsmasq at 192.168.80.1 is a second entry purely as a
+  # fallback: if the tunnel dies, the endpoint name (wireguard.brox.tech)
+  # can still be re-resolved and the connection can re-establish itself
+  # instead of deadlocking on a resolver that only lives behind the tunnel.
+  # Both entries are the router's own dnsmasq, so answers are identical.
   #
   # The router side needs a peer entry for this laptop's public key with
   # address 10.202.0.4, which lives in m920q-home's config, not here.
@@ -56,7 +59,7 @@
       ipv4 = {
         method = "manual";
         address1 = "10.202.0.4/32";
-        dns = "10.202.0.1;";
+        dns = "10.202.0.1;192.168.80.1;";
         dns-priority = -50;
       };
       ipv6.method = "disabled";
