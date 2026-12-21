@@ -15,6 +15,17 @@
     ...
   }: let
     routerPublicKey = "WZCCzJiqDPyGevUO9ugZoENESyu40rRmNq9/hNWyRUU=";
+    # The isohybrid image has the same ISO label on the whole disk and on
+    # partition 1. udev must point by-label at the partition. A whole-disk
+    # mount claims the disk, and the RESCUE partition then will not open.
+    rescueIsoLabelRules = pkgs.writeTextFile {
+      name = "rescue-iso-partition";
+      destination = "/etc/udev/rules.d/59-rescue-iso-partition.rules";
+      text = ''
+        SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="RESCUE_ISO", ENV{DEVTYPE}=="disk", OPTIONS+="link_priority=-100"
+        SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="RESCUE_ISO", ENV{DEVTYPE}=="partition", OPTIONS+="link_priority=100"
+      '';
+    };
     rescueUp = pkgs.writeShellApplication {
       name = "rescue-up";
       runtimeInputs = [
@@ -191,10 +202,13 @@
     };
 
     # installation-cd-base.nix replaces fileSystems, so a /persist entry
-    # never becomes persist.mount. Mount the labeled partition here.
-    # A read-write open of that partition fails while the ISO is mounted;
-    # a read-only mount, then a loop over the partition's byte offset, are
-    # the fallbacks.
+    # never becomes persist.mount. This service mounts the labeled partition.
+    # The service PATH does not include util-linux unless path is set, so
+    # mount, blkid, and losetup have to come from there. If stage 1 still
+    # mounted the whole stick on /iso, the partition will not open; a loop
+    # over its byte range is the way through.
+    services.udev.packages = [rescueIsoLabelRules];
+    boot.initrd.services.udev.packages = [rescueIsoLabelRules];
     systemd.services.rescue-persist = {
       description = "Mount the RESCUE partition";
       wantedBy = ["multi-user.target"];
@@ -202,41 +216,71 @@
         "rescue-ssh-host-key.service"
         "sshd.service"
       ];
+      path = [
+        pkgs.coreutils
+        pkgs.util-linux
+      ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
       };
       script = ''
+        part=""
         i=0
-        while [ ! -e /dev/disk/by-label/RESCUE ] && [ "$i" -lt 30 ]; do
+        while [ "$i" -lt 30 ]; do
+          part=$(blkid -L RESCUE || true)
+          if [ -n "$part" ]; then
+            break
+          fi
           sleep 1
           i=$((i + 1))
         done
-        if [ ! -e /dev/disk/by-label/RESCUE ]; then
+        if [ -z "$part" ]; then
           echo "No RESCUE filesystem."
           exit 0
         fi
-        if ${pkgs.util-linux}/bin/findmnt /persist >/dev/null; then
+        if findmnt /persist >/dev/null; then
           exit 0
         fi
         install -d -m 755 /persist
-        part=$(readlink -f /dev/disk/by-label/RESCUE)
+        part=$(readlink -f "$part")
         name=''${part##*/}
-        disk=$(${pkgs.util-linux}/bin/lsblk -ndo PKNAME "$part" || true)
+        disk=$(lsblk -ndo PKNAME "$part" || true)
         if [ -n "$disk" ]; then
-          ${pkgs.util-linux}/bin/blockdev --setrw "/dev/$disk" || true
+          blockdev --setrw "/dev/$disk" || true
         fi
-        ${pkgs.util-linux}/bin/blockdev --setrw "$part" || true
-        if mount "$part" /persist; then
+        blockdev --setrw "$part" || true
+        if mount -t ext4 "$part" /persist; then
           exit 0
         fi
-        if mount -o ro "$part" /persist; then
+        echo "Could not mount $part directly."
+        if mount -o ro -t ext4 "$part" /persist; then
+          echo "Mounted $part read-only."
           exit 0
         fi
-        if [ -n "$disk" ] && [ -r "/sys/block/$disk/$name/start" ]; then
-          start=$(cat "/sys/block/$disk/$name/start")
-          mount -o loop,offset=$((start * 512)) "/dev/$disk" /persist
+        if [ -z "$disk" ] || [ ! -r "/sys/block/$disk/$name/start" ]; then
+          echo "RESCUE at $part has no parent disk to map."
+          exit 1
         fi
+        # sysfs start and size are 512-byte sectors.
+        start=$(cat "/sys/block/$disk/$name/start")
+        size=$(cat "/sys/block/$disk/$name/size")
+        offset=$((start * 512))
+        limit=$((size * 512))
+        loop=$(losetup -f --show --offset "$offset" --sizelimit "$limit" "/dev/$disk" || true)
+        if [ -n "$loop" ] && mount -t ext4 "$loop" /persist; then
+          exit 0
+        fi
+        if [ -n "$loop" ]; then
+          losetup -d "$loop" || true
+        fi
+        loop=$(losetup -f -r --show --offset "$offset" --sizelimit "$limit" "/dev/$disk" || true)
+        if [ -n "$loop" ] && mount -o ro -t ext4 "$loop" /persist; then
+          echo "Mounted RESCUE read-only through $loop."
+          exit 0
+        fi
+        echo "Could not mount RESCUE ($part on /dev/$disk, offset $offset)."
+        exit 1
       '';
     };
 
