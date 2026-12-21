@@ -45,11 +45,6 @@
         "__pycache__"
         "*.pyc"
       ];
-
-      settings = {
-        pull.rebase = false;
-        merge.ff = "false";
-      };
     };
 
     programs.neovim = {
