@@ -140,7 +140,7 @@
         partx -u "$disk" || true
 
         pttype=$(lsblk -dn -o PTTYPE "$disk")
-        want_bytes=""
+        want_start=""
         if [ "$pttype" = "gpt" ]; then
           # The ISO's backup GPT sits at the end of the image, which is the
           # middle of a larger stick. Move it to the end, then use the gap.
@@ -163,7 +163,8 @@
           # Do not wipe the ISO signature. sfdisk suggests that because the
           # image looks like a filesystem at the start of the disk.
           printf 'start=%s, type=83\n' "$start" | sfdisk --append --wipe never --wipe-partitions never "$disk"
-          want_bytes=$((start * 512))
+          # lsblk START is a sector number, including with --bytes.
+          want_start=$start
         fi
         partx -u "$disk" || true
 
@@ -171,8 +172,8 @@
         i=0
         while [ "$i" -lt 20 ]; do
           part=$(lsblk -ln -o NAME,PARTLABEL "$disk" | awk '$2 == "RESCUE" { print $1; exit }')
-          if [ -z "$part" ] && [ -n "$want_bytes" ]; then
-            part=$(lsblk -b -ln -o NAME,START "$disk" | awk -v s="$want_bytes" '$2 + 0 == s { print $1; exit }')
+          if [ -z "$part" ] && [ -n "$want_start" ]; then
+            part=$(lsblk -ln -o NAME,START "$disk" | awk -v s="$want_start" '$2 + 0 == s { print $1; exit }')
           fi
           if [ -n "$part" ] && [ -b "/dev/$part" ]; then
             break
@@ -183,6 +184,7 @@
         done
         if [ -z "$part" ] || [ ! -b "/dev/$part" ]; then
           echo "The RESCUE partition did not appear." >&2
+          lsblk -o NAME,START,SIZE,TYPE "$disk" >&2
           exit 1
         fi
         bytes=$(blockdev --getsize64 "/dev/$part")
