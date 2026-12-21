@@ -160,7 +160,7 @@
     systemd.services.rescue-ssh-host-key = {
       description = "Install the rescue SSH host key";
       wantedBy = ["multi-user.target"];
-      after = ["persist.mount"];
+      after = ["rescue-persist.service"];
       before = ["sshd.service"];
       unitConfig = {
         ConditionPathIsMountPoint = "/persist";
@@ -190,13 +190,18 @@
       };
     };
 
-    # The live image leaves the boot disk read-only. That flag covers the
-    # RESCUE partition too, and a read-write mount then fails with
-    # "Can't open blockdev". Clear it before the mount.
-    systemd.services.rescue-persist-rw = {
-      description = "Make the RESCUE partition writable";
-      before = ["persist.mount"];
-      requiredBy = ["persist.mount"];
+    # installation-cd-base.nix replaces fileSystems, so a /persist entry
+    # never becomes persist.mount. Mount the labeled partition here.
+    # A read-write open of that partition fails while the ISO is mounted;
+    # a read-only mount, then a loop over the partition's byte offset, are
+    # the fallbacks.
+    systemd.services.rescue-persist = {
+      description = "Mount the RESCUE partition";
+      wantedBy = ["multi-user.target"];
+      before = [
+        "rescue-ssh-host-key.service"
+        "sshd.service"
+      ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -211,12 +216,27 @@
           echo "No RESCUE filesystem."
           exit 0
         fi
+        if ${pkgs.util-linux}/bin/findmnt /persist >/dev/null; then
+          exit 0
+        fi
+        install -d -m 755 /persist
         part=$(readlink -f /dev/disk/by-label/RESCUE)
+        name=''${part##*/}
         disk=$(${pkgs.util-linux}/bin/lsblk -ndo PKNAME "$part" || true)
         if [ -n "$disk" ]; then
           ${pkgs.util-linux}/bin/blockdev --setrw "/dev/$disk" || true
         fi
         ${pkgs.util-linux}/bin/blockdev --setrw "$part" || true
+        if mount "$part" /persist; then
+          exit 0
+        fi
+        if mount -o ro "$part" /persist; then
+          exit 0
+        fi
+        if [ -n "$disk" ] && [ -r "/sys/block/$disk/$name/start" ]; then
+          start=$(cat "/sys/block/$disk/$name/start")
+          mount -o loop,offset=$((start * 512)) "/dev/$disk" /persist
+        fi
       '';
     };
 
@@ -227,17 +247,6 @@
     systemd.tmpfiles.rules = [
       "d /persist 0755 root root -"
     ];
-
-    # Created by write-rescue-usb in the free space after the ISO. nofail
-    # so a stick that has not been through the script still boots.
-    fileSystems."/persist" = {
-      device = "/dev/disk/by-label/RESCUE";
-      fsType = "ext4";
-      options = [
-        "nofail"
-        "x-systemd.device-timeout=30"
-      ];
-    };
 
     isoImage.volumeID = "RESCUE_ISO";
 
