@@ -25,6 +25,10 @@
 
     checks =
       config.flake.nixosConfigurations
+      # The rescue image is an installer ISO. Its toplevel is a full live
+      # system, and the artifact people build is config.system.build.isoImage
+      # (`nix build .#rescue-iso`), so flake check does not build it.
+      |> lib.filterAttrs (name: _: name != "rescue")
       |> lib.mapAttrsToList (
         name: nixos: {
           ${nixos.config.nixpkgs.hostPlatform.system} = {

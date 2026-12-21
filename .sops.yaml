@@ -91,3 +91,11 @@ creation_rules:
           - *admin-eivbro
           - *admin-backup
           - *host-l13-work
+
+  # The rescue stick has no sops identity. Only the admin keys can decrypt
+  # this file, and the stick never sees it.
+  - path_regex: modules/machines/rescue/secrets\.yaml$
+    key_groups:
+      - age:
+          - *admin-eivbro
+          - *admin-backup

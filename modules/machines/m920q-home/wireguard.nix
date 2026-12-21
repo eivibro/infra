@@ -1,6 +1,9 @@
 {
   # wg1 carries the roadwarrior clients (the phone at 10.202.0.2, l390-work
   # at 10.202.0.3, l13-work at 10.202.0.4, and x1-carbon at 10.202.0.5).
+  # 10.202.0.6 is the rescue live USB. The private key is in
+  # modules/machines/rescue/secrets.yaml and is age-passphrase encrypted
+  # onto the stick. This host only has the public key.
   # wg2 is the site-to-site link to the m920q
   # at the parents' house and takes over what the pfSense
   # WG_HAAKONSVEI_M920Q tunnel does today.
@@ -58,6 +61,13 @@
             # is wireguard/home in its own secrets.yaml.
             PublicKey = "FAqoWHSBcakahZ0/VYaTH8IL1X11E1NNCDvwUXyx1B8=";
             AllowedIPs = ["10.202.0.5/32"];
+            PersistentKeepalive = 25;
+          }
+          {
+            # Rescue live USB. Dials in; its private key is age-passphrase
+            # encrypted on the stick, not stored on this host.
+            PublicKey = "DxusRQO+v8Ca97fMafEbMU2XuYzLp8MEYzkz8QMIPE0=";
+            AllowedIPs = ["10.202.0.6/32"];
             PersistentKeepalive = 25;
           }
         ];
