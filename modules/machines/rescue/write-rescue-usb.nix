@@ -4,8 +4,10 @@
     lib,
     ...
   }: {
-    # Writes the rescue ISO onto a whole disk, moves the backup GPT to the
-    # end of the stick, and formats the free space as ext4 labeled RESCUE.
+    # Writes the rescue ISO onto a whole disk and formats the free space
+    # after the image as ext4 labeled RESCUE. The minimal ISO is an
+    # isohybrid MBR, which sgdisk refuses to load, so that layout is
+    # extended with sfdisk. A GPT image still uses sgdisk.
     # The SSH host key comes from modules/machines/rescue/secrets.yaml.
     # The WireGuard private key in that file is re-encrypted with age -p
     # onto the stick. An existing rescue.key.age on the same disk is copied
@@ -135,21 +137,47 @@
 
         dd if="$iso" of="$disk" bs=4M conv=fsync status=progress
         sync
-        partprobe "$disk" || true
+        partx -u "$disk" || true
 
-        # The ISO's backup GPT sits at the end of the image, which is the
-        # middle of a larger stick. Move it to the end, then use the gap.
-        sgdisk -e "$disk"
-        sgdisk -n 0:0:0 -t 0:8300 -c 0:RESCUE "$disk"
-        partprobe "$disk" || true
+        pttype=$(lsblk -dn -o PTTYPE "$disk")
+        want_bytes=""
+        if [ "$pttype" = "gpt" ]; then
+          # The ISO's backup GPT sits at the end of the image, which is the
+          # middle of a larger stick. Move it to the end, then use the gap.
+          sgdisk -e "$disk" || true
+          sgdisk -n 0:0:0 -t 0:8300 -c 0:RESCUE "$disk"
+        else
+          # The isohybrid entry covers the whole image and starts at sector 0.
+          # parted does not list that entry, so its "free space" includes the
+          # image. Start RESCUE after both the image and every existing entry.
+          iso_sectors=$(( ($(stat -c %s "$iso") + 511) / 512 ))
+          last=$(sfdisk -d "$disk" | awk -F'[=,]' '/start=/ {
+            end = ($2 + 0) + ($4 + 0) - 1
+            if (end > max) max = end
+          } END { print max + 0 }')
+          start=$((last + 1))
+          if [ "$start" -lt "$iso_sectors" ]; then
+            start=$iso_sectors
+          fi
+          echo "Adding the RESCUE partition at sector $start."
+          # Do not wipe the ISO signature. sfdisk suggests that because the
+          # image looks like a filesystem at the start of the disk.
+          printf 'start=%s, type=83\n' "$start" | sfdisk --append --wipe never --wipe-partitions never "$disk"
+          want_bytes=$((start * 512))
+        fi
+        partx -u "$disk" || true
 
         part=""
         i=0
         while [ "$i" -lt 20 ]; do
           part=$(lsblk -ln -o NAME,PARTLABEL "$disk" | awk '$2 == "RESCUE" { print $1; exit }')
+          if [ -z "$part" ] && [ -n "$want_bytes" ]; then
+            part=$(lsblk -b -ln -o NAME,START "$disk" | awk -v s="$want_bytes" '$2 + 0 == s { print $1; exit }')
+          fi
           if [ -n "$part" ] && [ -b "/dev/$part" ]; then
             break
           fi
+          part=""
           i=$((i + 1))
           sleep 0.5
         done
