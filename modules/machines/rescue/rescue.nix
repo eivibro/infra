@@ -190,6 +190,44 @@
       };
     };
 
+    # The live image leaves the boot disk read-only. That flag covers the
+    # RESCUE partition too, and a read-write mount then fails with
+    # "Can't open blockdev". Clear it before the mount.
+    systemd.services.rescue-persist-rw = {
+      description = "Make the RESCUE partition writable";
+      before = ["persist.mount"];
+      requiredBy = ["persist.mount"];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        i=0
+        while [ ! -e /dev/disk/by-label/RESCUE ] && [ "$i" -lt 30 ]; do
+          sleep 1
+          i=$((i + 1))
+        done
+        if [ ! -e /dev/disk/by-label/RESCUE ]; then
+          echo "No RESCUE filesystem."
+          exit 0
+        fi
+        part=$(readlink -f /dev/disk/by-label/RESCUE)
+        disk=$(${pkgs.util-linux}/bin/lsblk -ndo PKNAME "$part" || true)
+        if [ -n "$disk" ]; then
+          ${pkgs.util-linux}/bin/blockdev --setrw "/dev/$disk" || true
+        fi
+        ${pkgs.util-linux}/bin/blockdev --setrw "$part" || true
+      '';
+    };
+
+    # ext4 has to be loaded from the initrd. Loading it later reads the
+    # module from the squashfs on the stick, which fails when that read fails.
+    boot.initrd.kernelModules = ["ext4"];
+
+    systemd.tmpfiles.rules = [
+      "d /persist 0755 root root -"
+    ];
+
     # Created by write-rescue-usb in the free space after the ISO. nofail
     # so a stick that has not been through the script still boots.
     fileSystems."/persist" = {
@@ -197,7 +235,7 @@
       fsType = "ext4";
       options = [
         "nofail"
-        "x-systemd.device-timeout=5"
+        "x-systemd.device-timeout=30"
       ];
     };
 
