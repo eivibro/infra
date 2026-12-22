@@ -18,9 +18,11 @@
     # The isohybrid image has the same ISO label on the whole disk and on
     # partition 1. udev must point by-label at the partition. A whole-disk
     # mount claims the disk, and the RESCUE partition then will not open.
+    # The rules read ID_FS_LABEL, so they must sort after
+    # 60-persistent-storage.rules, which sets it.
     rescueIsoLabelRules = pkgs.writeTextFile {
       name = "rescue-iso-partition";
-      destination = "/etc/udev/rules.d/59-rescue-iso-partition.rules";
+      destination = "/etc/udev/rules.d/61-rescue-iso-partition.rules";
       text = ''
         SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="RESCUE_ISO", ENV{DEVTYPE}=="disk", OPTIONS+="link_priority=-100"
         SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="RESCUE_ISO", ENV{DEVTYPE}=="partition", OPTIONS+="link_priority=100"
@@ -275,11 +277,13 @@
           losetup -d "$loop" || true
         fi
         loop=$(losetup -f -r --show --offset "$offset" --sizelimit "$limit" "/dev/$disk" || true)
-        if [ -n "$loop" ] && mount -o ro -t ext4 "$loop" /persist; then
+        if [ -n "$loop" ] && mount -o ro,noload -t ext4 "$loop" /persist; then
           echo "Mounted RESCUE read-only through $loop."
           exit 0
         fi
         echo "Could not mount RESCUE ($part on /dev/$disk, offset $offset)."
+        findmnt /iso || true
+        lsblk -o NAME,TYPE,FSTYPE,LABEL,MOUNTPOINT || true
         exit 1
       '';
     };
